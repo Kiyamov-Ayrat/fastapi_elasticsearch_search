@@ -39,22 +39,27 @@ source_file = Path(__file__).parent.parent / 'data' / 'posts.csv'
 
 async def load_data():
     if not source_file.exists():
-        print("File does not exist")
-        return
+        raise FileNotFoundError(f"CSV file not found: {source_file}")
     # count = await es_client.count(index=ES_INDEX)
     # if count["count"] > 0:
     #     print("Document already exists")
     #     return
 
     async with (AsyncSession() as session):
-        result = await session.execute(select(func.count()).select_from(Documents))
+        result = await session.execute(
+            select(func.count()).select_from(Documents))
         count_db = result.scalar()
         if count_db > 0:
             print("Data already loaded")
             return
-        with open(source_file, mode='r', newline='', encoding = 'utf-8') as f:
+
+        es_docs = []
+
+        with open(source_file,
+                  mode='r',
+                  newline='',
+                  encoding = 'utf-8') as f:
             reader = csv.DictReader(f)
-            es_docs = []
             for row in reader:
                 doc_id = str(uuid.uuid4())
                 created_date = datetime.fromisoformat(row['created_date'].replace(" ", "T"))
@@ -72,5 +77,25 @@ async def load_data():
                     "_id": doc_id,
                     "text": row["text"],
                 })
-            await session.commit()
-        success, errors = await helpers.async_bulk(es_client, es_docs, raise_on_error=False)
+    try:
+        await session.commit()
+
+        success, errors = await helpers.async_bulk(
+            es_client,
+            es_docs,
+            raise_on_error=False,
+        )
+
+        print(f"Indexed {success} documents.")
+
+        if errors:
+            print(f"Indexing errors: {errors}")
+            raise RuntimeError(
+                "Some documents were not indexed into Elasticsearch."
+            )
+
+        print("Database and Elasticsearch successfully initialized.")
+
+    except Exception:
+        await session.rollback()
+        raise
