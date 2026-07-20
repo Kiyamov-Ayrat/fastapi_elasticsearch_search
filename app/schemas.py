@@ -7,7 +7,7 @@ class SearchRequest(BaseModel):
 class DocumentResponse(BaseModel):
     id: str
     text: str
-    rubrics: str
+    rubrics: list[str]
     created_date: datetime
 
 class SearchResponse(BaseModel):

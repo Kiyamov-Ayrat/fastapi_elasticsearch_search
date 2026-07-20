@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 import csv
 import uuid
 from sqlalchemy import select, func
+import ast
+from datetime import datetime
 
 from app.database import AsyncSession
 from app.models import Documents
@@ -23,9 +25,7 @@ async def create_index():
             body={
                 "mappings": {
                     "properties": {
-                        "rubrics": {"type": "text"},
                         "text": {"type": "text"},
-                        "created_date": {"type": "date"},
                     }
                 }
             }
@@ -46,7 +46,7 @@ async def load_data():
     #     print("Document already exists")
     #     return
 
-    async with AsyncSession() as session:
+    async with (AsyncSession() as session):
         result = await session.execute(select(func.count()).select_from(Documents))
         count_db = result.scalar()
         if count_db > 0:
@@ -57,12 +57,12 @@ async def load_data():
             es_docs = []
             for row in reader:
                 doc_id = str(uuid.uuid4())
-                created_date = row["created_date"].replace(" ", "T")
-
+                created_date = datetime.fromisoformat(row['created_date'].replace(" ", "T"))
+                rubrics = ast.literal_eval(row["rubrics"])
                 db_obj = Documents(
                     id = doc_id,
                     text = row["text"],
-                    rubrics = row["rubrics"],
+                    rubrics = rubrics,
                     created_date = created_date,
                 )
                 session.add(db_obj)
@@ -71,8 +71,6 @@ async def load_data():
                     "_index": ES_INDEX,
                     "_id": doc_id,
                     "text": row["text"],
-                    "created_date": created_date,
-                    "rubrics": row["rubrics"],
                 })
             await session.commit()
         success, errors = await helpers.async_bulk(es_client, es_docs, raise_on_error=False)

@@ -10,7 +10,6 @@ async def search(session: SessionDep, query: SearchRequest):
     body = {"query": {
         "match": {"text": query.query}
     },
-        "sort": [{"created_date": "asc"}],
         "size": 20
     }
     try:
@@ -19,7 +18,8 @@ async def search(session: SessionDep, query: SearchRequest):
         ids = [hit["_id"] for hit in hits]
 
         db_result = await session.execute(
-            select(Documents).where(Documents.id.in_(ids))
+            select(Documents).where(Documents.id.in_(ids)).
+            order_by(Documents.created_date.asc())
         )
         documents = {doc.id: doc for doc in db_result.scalars().all()}
 
